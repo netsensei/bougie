@@ -77,6 +77,12 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 		offset := msg.active - (c.viewport.Height() / 2)
 		c.viewport.SetYOffset(offset)
 
+	case RenderGopherDirectoryMsg:
+		cmds = append(cmds, RenderGopherDirectoryCmd(msg.body, msg.url, c.viewport.Width()))
+
+	case RenderGemTextGeminiMsg:
+		cmds = append(cmds, RenderGemTextGeminiCmd(msg.capsule, msg.url, c.viewport.Width()))
+
 	case tea.KeyPressMsg:
 		if key.Matches(msg, config.Keymap.Nav) {
 			cmds = append(cmds, SetBrowserModeCmd(nav))

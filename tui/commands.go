@@ -27,6 +27,11 @@ type GopherFileQueryCmd struct {
 	request *gopher.Request
 }
 
+type RenderGopherDirectoryMsg struct {
+	url  string
+	body []byte
+}
+
 type GeminiQueryMsg struct {
 	url     string
 	request *gemini.Request
@@ -36,7 +41,7 @@ type FileQueryMsg struct {
 	url string
 }
 
-type FetchGemTextGeminiMsg struct {
+type RenderGemTextGeminiMsg struct {
 	capsule *gemini.Capsule
 	url     string
 }
@@ -237,7 +242,7 @@ func FetchCapsuleGeminiCmd(request *gemini.Request, url string) tea.Cmd {
 			}
 
 			if typeSubtype[0] == "text" && typeSubtype[1] == "gemini" {
-				return FetchGemTextGeminiMsg{
+				return RenderGemTextGeminiMsg{
 					capsule: &capsule,
 					url:     url,
 				}
@@ -304,7 +309,7 @@ func FetchCapsuleGeminiCmd(request *gemini.Request, url string) tea.Cmd {
 	}
 }
 
-func FetchGemTextGeminiCmd(capsule *gemini.Capsule, currentUrl string, width int) tea.Cmd {
+func RenderGemTextGeminiCmd(capsule *gemini.Capsule, currentUrl string, width int) tea.Cmd {
 	return func() tea.Msg {
 		gemtext, _ := gemini.Parse(capsule.Body)
 		links := gemtext.Links(currentUrl)
@@ -367,12 +372,8 @@ func SaveFileGeminiCmd(capsule *gemini.Capsule, url string) tea.Cmd {
 	}
 }
 
-func FetchDocumentGopherCmd(request *gopher.Request, currentUrl string, width int) tea.Cmd {
+func FetchRawGopherCmd(request *gopher.Request, currentUrl string) tea.Cmd {
 	return func() tea.Msg {
-		var content string
-		var links []map[int]string
-		var err error
-
 		ctx := context.TODO()
 		response, err := request.Do(ctx)
 		if err != nil {
@@ -385,19 +386,38 @@ func FetchDocumentGopherCmd(request *gopher.Request, currentUrl string, width in
 		// Process the response
 		switch request.ItemType {
 		case gopher.ItemTypeText:
-			content = string(response.Body)
-		case gopher.ItemTypeSEA:
-			fallthrough
-		case gopher.ItemTypeDirectory:
-			directory, _ := gopher.Parse(response.Body)
-			links = directory.Links()
-			content = renderer.RenderGopherDirectory(directory, directory.FirstLink(), width)
+			body := string(response.Body)
+			return ReadyMsg{
+				currentUrl: currentUrl,
+				content:    body,
+				doc:        string(response.Body),
+				scheme:     "gopher",
+			}
+
+		case gopher.ItemTypeSEA, gopher.ItemTypeDirectory:
+			return RenderGopherDirectoryMsg{
+				url:  currentUrl,
+				body: response.Body,
+			}
 		}
+
+		return ErrorMsg{
+			url: currentUrl,
+			err: fmt.Errorf("invalid gopher item type: %v", request.ItemType),
+		}
+	}
+}
+
+func RenderGopherDirectoryCmd(body []byte, currentUrl string, width int) tea.Cmd {
+	return func() tea.Msg {
+		directory, _ := gopher.Parse(body)
+		links := directory.Links()
+		content := renderer.RenderGopherDirectory(directory, directory.FirstLink(), width)
 
 		return ReadyMsg{
 			currentUrl: currentUrl,
 			content:    content,
-			doc:        string(response.Body),
+			doc:        string(body),
 			links:      links,
 			scheme:     "gopher",
 		}

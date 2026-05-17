@@ -114,9 +114,6 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case FileQueryMsg:
 		cmds = append(cmds, FetchFileContentCmd(msg.url))
 
-	case FetchGemTextGeminiMsg:
-		cmds = append(cmds, FetchGemTextGeminiCmd(msg.capsule, msg.url, m.canvas.viewport.Width()))
-
 	case SaveFileGeminiMsg:
 		cmds = append(cmds, SetBrowserModeCmd(save))
 		cmds = append(cmds, SaveFileGeminiCmd(msg.capsule, msg.url))
@@ -126,7 +123,7 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.redirects++ // TODO SMELL!
 
 	case GopherDocumentQueryMsg:
-		cmds = append(cmds, FetchDocumentGopherCmd(msg.request, msg.url, m.canvas.viewport.Width()))
+		cmds = append(cmds, FetchRawGopherCmd(msg.request, msg.url))
 
 	case GopherFileQueryCmd:
 		cmds = append(cmds, SetBrowserModeCmd(save))
