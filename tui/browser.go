@@ -6,7 +6,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/netsensei/bougie/config"
 	"github.com/netsensei/bougie/history"
-	"github.com/netsensei/bougie/tui/constants"
 	"github.com/spf13/viper"
 )
 
@@ -40,7 +39,6 @@ type Browser struct {
 	filePath   string
 	mode       mode
 	quitting   bool
-	ready      bool
 	redirects  int
 }
 
@@ -48,6 +46,7 @@ func initBrowser(filePath string) (Browser, tea.Cmd) {
 	status := NewStatus()
 	navigation := NewNavigation()
 	canvas := NewCanvas()
+	search := NewSearch()
 
 	m := Browser{
 		// mode:       nav,
@@ -55,6 +54,7 @@ func initBrowser(filePath string) (Browser, tea.Cmd) {
 		navigation: navigation,
 		canvas:     canvas,
 		filePath:   filePath,
+		search:     search,
 		history: &history.History{
 			Position: -1,
 			Length:   0,
@@ -88,18 +88,12 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		if !m.ready {
-			m.search = NewSearch(constants.WindowWidth, constants.WindowHeight)
-			m.ready = true
-		}
+		const chromeHeight = 2 // status bar + navigation bar
+		height := msg.Height - chromeHeight
+		width := msg.Width
 
-		if m.ready {
-			constants.WindowHeight = msg.Height - lipgloss.Height(m.navigation.View().Content) - lipgloss.Height(m.status.View().Content)
-			constants.WindowWidth = msg.Width
-
-			m.search.Width = constants.WindowWidth
-			m.search.Height = constants.WindowHeight
-		}
+		m.canvas.SetSize(width, height)
+		m.search.SetSize(width, height)
 
 	case ModeMsg:
 		m.mode = mode(msg)
@@ -121,7 +115,7 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, FetchFileContentCmd(msg.url))
 
 	case FetchGemTextGeminiMsg:
-		cmds = append(cmds, FetchGemTextGeminiCmd(msg.capsule, msg.url))
+		cmds = append(cmds, FetchGemTextGeminiCmd(msg.capsule, msg.url, m.canvas.viewport.Width()))
 
 	case SaveFileGeminiMsg:
 		cmds = append(cmds, SetBrowserModeCmd(save))
@@ -132,7 +126,7 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.redirects++ // TODO SMELL!
 
 	case GopherDocumentQueryMsg:
-		cmds = append(cmds, FetchDocumentGopherCmd(msg.request, msg.url))
+		cmds = append(cmds, FetchDocumentGopherCmd(msg.request, msg.url, m.canvas.viewport.Width()))
 
 	case GopherFileQueryCmd:
 		cmds = append(cmds, SetBrowserModeCmd(save))

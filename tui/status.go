@@ -6,7 +6,6 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/netsensei/bougie/tui/constants"
 )
 
 type Status struct {
@@ -16,6 +15,7 @@ type Status struct {
 	url      string
 	resource string
 	err      error
+	width    int
 }
 
 func NewStatus() Status {
@@ -41,6 +41,9 @@ func (m Status) Update(msg tea.Msg) (Status, tea.Cmd) {
 	var cmd tea.Cmd
 
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+
 	case GeminiQueryMsg:
 		m.status = loading
 		m.url = msg.url
@@ -142,7 +145,7 @@ func (m Status) View() tea.View {
 	statusKey := StatusKeyStyle.Copy().Width(lipgloss.Width(status) + 2).Render(status)
 	modeKey := ModeStyle.Render(mode)
 	midKey := BarStyle.Copy().
-		Width(constants.WindowWidth - lipgloss.Width(statusKey) - lipgloss.Width(modeKey)).
+		Width(m.width - lipgloss.Width(statusKey) - lipgloss.Width(modeKey)).
 		Render(" ")
 
 	bar := lipgloss.JoinHorizontal(lipgloss.Top, statusKey, midKey, modeKey)

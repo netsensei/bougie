@@ -4,13 +4,12 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/netsensei/bougie/config"
-	"github.com/netsensei/bougie/tui/constants"
 )
 
 type Canvas struct {
 	viewport   viewport.Model
-	ready      bool
 	mode       mode
 	doc        string
 	content    string
@@ -21,7 +20,12 @@ type Canvas struct {
 }
 
 func NewCanvas() Canvas {
-	return Canvas{}
+	vp := viewport.New()
+	vp.KeyMap = CanvasKeyMap()
+	return Canvas{
+		mode:     view,
+		viewport: vp,
+	}
 }
 
 func (m Canvas) Init() tea.Cmd {
@@ -34,15 +38,10 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		if !c.ready {
-			c.viewport = viewport.New(viewport.WithWidth(constants.WindowWidth), viewport.WithHeight(constants.WindowHeight))
-			c.viewport.KeyMap = CanvasKeyMap()
-			c.ready = true
-			c.mode = view
-		} else {
-			c.viewport.SetWidth(constants.WindowWidth)
-			c.viewport.SetHeight(constants.WindowHeight)
-		}
+		const chromeHeight = 2 // status bar + navigation bar
+
+		c.viewport.SetWidth(msg.Width)
+		c.viewport.SetHeight(msg.Height - chromeHeight)
 
 	case ModeMsg:
 		c.mode = mode(msg)
@@ -54,13 +53,15 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 		c.content = msg.content
 		c.scheme = msg.scheme
 
-		c.viewport.SetContent(string(msg.content))
+		//c.viewport.SetContent(string(msg.content))
+		c.center(msg.content)
 		cmds = append(cmds, SetBrowserModeCmd(view))
 
 		return c, tea.Batch(cmds...)
 
 	case CancelSearchMsg:
-		c.viewport.SetContent(c.content)
+		//c.viewport.SetContent(c.content)
+		c.center(c.content)
 		c.viewport.SetYOffset(c.vpOffset)
 
 		cmds = append(cmds, SetBrowserModeCmd(view))
@@ -71,7 +72,8 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 		c.viewport.SetYOffset(0)
 
 	case RedrawMsg:
-		c.viewport.SetContent(msg.content)
+		//c.viewport.SetContent(msg.content)
+		c.center(string(msg.content))
 		offset := msg.active - (c.viewport.Height() / 2)
 		c.viewport.SetYOffset(offset)
 
@@ -81,7 +83,7 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 		}
 
 		if key.Matches(msg, config.Keymap.View) {
-			cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber()))
+			cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
 			cmds = append(cmds, SetBrowserModeCmd(view))
 		}
 
@@ -92,14 +94,14 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 
 		if key.Matches(msg, config.Keymap.ItemForward) {
 			if c.links.Forward() {
-				cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber()))
+				cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
 				return c, tea.Batch(cmds...)
 			}
 		}
 
 		if key.Matches(msg, config.Keymap.ItemBackward) {
 			if c.links.Backward() {
-				cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber()))
+				cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
 				return c, tea.Batch(cmds...)
 			}
 		}
@@ -125,6 +127,24 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 
 func (c Canvas) View() tea.View {
 	return tea.NewView(c.viewport.View())
+}
+
+func (c *Canvas) SetSize(width int, height int) {
+	c.viewport.SetWidth(width)
+	c.viewport.SetHeight(height)
+}
+
+func (c *Canvas) center(content string) {
+	block := lipgloss.NewStyle().
+		Width(contentWidth).
+		Render(content)
+
+	centered := lipgloss.NewStyle().
+		Width(c.viewport.Width()).
+		Align(lipgloss.Center).
+		Render(block)
+
+	c.viewport.SetContent(centered)
 }
 
 func CanvasKeyMap() viewport.KeyMap {

@@ -304,11 +304,11 @@ func FetchCapsuleGeminiCmd(request *gemini.Request, url string) tea.Cmd {
 	}
 }
 
-func FetchGemTextGeminiCmd(capsule *gemini.Capsule, currentUrl string) tea.Cmd {
+func FetchGemTextGeminiCmd(capsule *gemini.Capsule, currentUrl string, width int) tea.Cmd {
 	return func() tea.Msg {
 		gemtext, _ := gemini.Parse(capsule.Body)
 		links := gemtext.Links(currentUrl)
-		content := renderer.RenderGemText(gemtext, gemtext.FirstLink())
+		content := renderer.RenderGemText(gemtext, gemtext.FirstLink(), width)
 
 		return ReadyMsg{
 			currentUrl: currentUrl,
@@ -367,7 +367,7 @@ func SaveFileGeminiCmd(capsule *gemini.Capsule, url string) tea.Cmd {
 	}
 }
 
-func FetchDocumentGopherCmd(request *gopher.Request, currentUrl string) tea.Cmd {
+func FetchDocumentGopherCmd(request *gopher.Request, currentUrl string, width int) tea.Cmd {
 	return func() tea.Msg {
 		var content string
 		var links []map[int]string
@@ -391,7 +391,7 @@ func FetchDocumentGopherCmd(request *gopher.Request, currentUrl string) tea.Cmd 
 		case gopher.ItemTypeDirectory:
 			directory, _ := gopher.Parse(response.Body)
 			links = directory.Links()
-			content = renderer.RenderGopherDirectory(directory, directory.FirstLink())
+			content = renderer.RenderGopherDirectory(directory, directory.FirstLink(), width)
 		}
 
 		return ReadyMsg{
@@ -454,17 +454,17 @@ func AddHistoryCmd(url string) tea.Cmd {
 	}
 }
 
-func RedrawCmd(scheme string, currentUrl string, doc string, active int) tea.Cmd {
+func RedrawCmd(scheme string, currentUrl string, doc string, active int, width int) tea.Cmd {
 	return func() tea.Msg {
 		var content string
 
 		switch scheme {
 		case "gemini":
 			gemtext, _ := gemini.Parse([]byte(doc))
-			content = renderer.RenderGemText(gemtext, active)
+			content = renderer.RenderGemText(gemtext, active, width)
 		case "gopher":
 			directory, _ := gopher.Parse([]byte(doc))
-			content = renderer.RenderGopherDirectory(directory, active)
+			content = renderer.RenderGopherDirectory(directory, active, width)
 		default:
 			content = doc
 		}

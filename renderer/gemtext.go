@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/netsensei/bougie/gemini"
 	"github.com/netsensei/bougie/theme"
 )
@@ -35,7 +36,9 @@ var activeLinkStyle = lipgloss.NewStyle().
 	Bold(true).
 	Foreground(theme.Default.LinkActive)
 
-func RenderGemText(g gemini.GemText, active int) string {
+func RenderGemText(g gemini.GemText, active int, viewportWidth int) string {
+	width := clampWidth(viewportWidth)
+
 	var sb strings.Builder
 
 	spacer := typeStyle.Render(strings.Repeat(" ", 3))
@@ -44,17 +47,17 @@ func RenderGemText(g gemini.GemText, active int) string {
 	for i, node := range g.Nodes {
 		switch node.Type {
 		case gemini.TextNodeType:
-			wrapped = wrapText(node.Text, 80)
+			wrapped = ansi.Wrap(node.Text, width-3, "")
 			out = textStyle.Render(wrapped)
 			sb.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, spacer, out) + "\n")
 
 		case gemini.HeadingNodeType:
-			wrapped = wrapText(strings.Repeat("#", node.Level)+" "+node.Text, 80)
+			wrapped = ansi.Wrap(strings.Repeat("#", node.Level)+" "+node.Text, width-3, "")
 			out = headingStyle.Render(wrapped)
 			sb.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, spacer, out) + "\n")
 
 		case gemini.LinkNodeType:
-			wrapped = wrapText(node.Alt, 80)
+			wrapped = ansi.Wrap(node.Alt, width-3, "")
 			if active == node.LineNumber {
 				out = activeLinkStyle.Render(wrapped)
 			} else {
@@ -77,7 +80,7 @@ func RenderGemText(g gemini.GemText, active int) string {
 			}
 
 		case gemini.ListNodeType:
-			out := "* " + node.Text
+			out := "* " + ansi.Wrap(node.Text, width-5, "")
 
 			// Peek ahead
 			nl := "\n"
@@ -90,32 +93,6 @@ func RenderGemText(g gemini.GemText, active int) string {
 
 		case gemini.BlockquoteNodeType:
 			sb.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, spacer, "> "+node.Text) + "\n")
-		}
-	}
-
-	return sb.String()
-}
-
-func wrapText(text string, width int) string {
-	if len(text) <= width {
-		return text
-	}
-
-	var sb strings.Builder
-	words := strings.Fields(text)
-	lineLength := 0
-
-	for i, word := range words {
-		wordLength := len(word)
-		if i == 0 {
-			sb.WriteString(word)
-			lineLength = wordLength
-		} else if (lineLength + 1 + wordLength) > width {
-			sb.WriteString("\n" + word)
-			lineLength = wordLength
-		} else {
-			sb.WriteString(" " + word)
-			lineLength += 1 + wordLength
 		}
 	}
 

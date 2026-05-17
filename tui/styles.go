@@ -5,6 +5,8 @@ import (
 	"github.com/netsensei/bougie/theme"
 )
 
+const contentWidth = 80
+
 // Colors
 var (
 	ColorPrimary    = theme.Default.Primary

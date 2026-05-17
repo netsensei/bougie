@@ -26,10 +26,8 @@ type Search struct {
 	activeCmpnt searchDialogCmpnt
 }
 
-func NewSearch(Width int, Height int) Search {
+func NewSearch() Search {
 	return Search{
-		Width:       Width,
-		Height:      Height,
 		activeCmpnt: searchIn,
 	}
 }
@@ -43,7 +41,6 @@ func (m Search) Update(msg tea.Msg) (Search, tea.Cmd) {
 	var cmds []tea.Cmd
 
 	switch msg := msg.(type) {
-
 	case SearchMsg:
 		in := textinput.New()
 		in.Prompt = "Search > "
@@ -149,4 +146,9 @@ func (m Search) View() tea.View {
 	)
 
 	return tea.NewView(dialog)
+}
+
+func (m *Search) SetSize(width int, height int) {
+	m.Width = width
+	m.Height = height
 }

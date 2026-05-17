@@ -6,12 +6,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/netsensei/bougie/config"
-	"github.com/netsensei/bougie/tui/constants"
 )
 
 type Navigation struct {
 	input textinput.Model
 	mode  mode
+	ready bool
+	width int
 }
 
 func NewNavigation() Navigation {
@@ -37,6 +38,8 @@ func (m Navigation) Update(msg tea.Msg) (Navigation, tea.Cmd) {
 	var cmds []tea.Cmd
 
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
 
 	case ErrorMsg:
 		m.input.SetValue(msg.url)
@@ -85,7 +88,7 @@ func (m Navigation) Update(msg tea.Msg) (Navigation, tea.Cmd) {
 
 func (m Navigation) View() tea.View {
 	logoKey := LogoStyle.Render(" « Bougie » ")
-	navKey := NavBaseStyle.Copy().Width(constants.WindowWidth).Render(m.input.View())
+	navKey := NavBaseStyle.Copy().Width(m.width).Render(m.input.View())
 
 	return tea.NewView(lipgloss.JoinHorizontal(lipgloss.Top, logoKey, navKey))
 }
