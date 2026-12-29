@@ -10,7 +10,7 @@ import (
 
 type Canvas struct {
 	viewport   viewport.Model
-	mode       mode
+	mode       browserMode
 	doc        string
 	content    string
 	scheme     string
@@ -43,10 +43,10 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 		c.viewport.SetWidth(msg.Width)
 		c.viewport.SetHeight(msg.Height - chromeHeight)
 
-	case ModeMsg:
-		c.mode = mode(msg)
+	case BrowserModeMsg:
+		c.mode = browserMode(msg)
 
-	case ReadyMsg:
+	case ContentReadyMsg:
 		c.doc = msg.doc
 		c.currentUrl = msg.currentUrl
 		c.links = NewLinks(msg.links)
@@ -71,17 +71,17 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 		c.viewport.SetContent(c.doc)
 		c.viewport.SetYOffset(0)
 
-	case RedrawMsg:
+	case RerenderMsg:
 		//c.viewport.SetContent(msg.content)
 		c.center(string(msg.content))
 		offset := msg.active - (c.viewport.Height() / 2)
 		c.viewport.SetYOffset(offset)
 
-	case RenderGopherDirectoryMsg:
-		cmds = append(cmds, RenderGopherDirectoryCmd(msg.body, msg.url, c.viewport.Width()))
+	case GopherRenderDirectoryMsg:
+		cmds = append(cmds, GopherRenderDirectoryCmd(msg.body, msg.url, c.viewport.Width()))
 
-	case RenderGemTextGeminiMsg:
-		cmds = append(cmds, RenderGemTextGeminiCmd(msg.capsule, msg.url, c.viewport.Width()))
+	case GeminiRenderGemTextMsg:
+		cmds = append(cmds, GeminiRenderGemTextCmd(msg.capsule, msg.url, c.viewport.Width()))
 
 	case tea.KeyPressMsg:
 		if key.Matches(msg, config.Keymap.Nav) {
@@ -89,7 +89,7 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 		}
 
 		if key.Matches(msg, config.Keymap.View) {
-			cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
+			cmds = append(cmds, RerenderCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
 			cmds = append(cmds, SetBrowserModeCmd(view))
 		}
 
@@ -100,14 +100,14 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 
 		if key.Matches(msg, config.Keymap.ItemForward) {
 			if c.links.Forward() {
-				cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
+				cmds = append(cmds, RerenderCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
 				return c, tea.Batch(cmds...)
 			}
 		}
 
 		if key.Matches(msg, config.Keymap.ItemBackward) {
 			if c.links.Backward() {
-				cmds = append(cmds, RedrawCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
+				cmds = append(cmds, RerenderCmd(c.scheme, c.currentUrl, c.doc, c.links.ActiveLineNumber(), c.viewport.Width()))
 				return c, tea.Batch(cmds...)
 			}
 		}
@@ -117,8 +117,8 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 			if url == "" {
 				return c, nil
 			}
-			cmds = append(cmds, AddHistoryCmd(url))
-			cmds = append(cmds, StartQueryCmd(url))
+			cmds = append(cmds, PushHistoryCmd(url))
+			cmds = append(cmds, DispatchQueryCmd(url))
 			return c, tea.Batch(cmds...)
 		}
 

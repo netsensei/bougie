@@ -20,7 +20,7 @@ func (h *History) Backward() {
 	}
 }
 
-func (h *History) Add(entry string) {
+func (h *History) Push(entry string) {
 	if h.Position == h.Length-1 && h.Length < len(h.Entries) {
 		h.Entries[h.Length] = entry
 		h.Length++

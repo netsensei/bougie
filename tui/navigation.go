@@ -10,7 +10,7 @@ import (
 
 type Navigation struct {
 	input textinput.Model
-	mode  mode
+	mode  browserMode
 	ready bool
 	width int
 }
@@ -47,17 +47,17 @@ func (m Navigation) Update(msg tea.Msg) (Navigation, tea.Cmd) {
 	case GeminiQueryMsg:
 		m.input.SetValue(msg.url)
 
-	case FileQueryMsg:
+	case LocalFileQueryMsg:
 		m.input.SetValue(msg.url)
 
-	case GopherFileQueryCmd:
+	case GopherFileQueryMsg:
 		m.input.SetValue(msg.url)
 
 	case GopherDocumentQueryMsg:
 		m.input.SetValue(msg.url)
 
-	case ModeMsg:
-		switch mode(msg) {
+	case BrowserModeMsg:
+		switch browserMode(msg) {
 		case view:
 			m.input.Blur()
 		case nav:
@@ -72,8 +72,8 @@ func (m Navigation) Update(msg tea.Msg) (Navigation, tea.Cmd) {
 		if key.Matches(msg, config.Keymap.Enter) {
 			value := m.input.Value()
 			if value != "" {
-				cmds = append(cmds, AddHistoryCmd(value))
-				cmds = append(cmds, StartQueryCmd(value))
+				cmds = append(cmds, PushHistoryCmd(value))
+				cmds = append(cmds, DispatchQueryCmd(value))
 				return m, tea.Batch(cmds...)
 			}
 		}

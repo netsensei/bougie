@@ -66,8 +66,8 @@ func (m Search) Update(msg tea.Msg) (Search, tea.Cmd) {
 				q.Set("q", value)
 				purl.RawQuery = q.Encode()
 
-				cmds = append(cmds, AddHistoryCmd(purl.String()))
-				cmds = append(cmds, StartQueryCmd(purl.String()))
+				cmds = append(cmds, PushHistoryCmd(purl.String()))
+				cmds = append(cmds, DispatchQueryCmd(purl.String()))
 				return m, tea.Batch(cmds...)
 			}
 

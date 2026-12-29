@@ -95,7 +95,7 @@ func Do(req *Request) ([]byte, error) {
 	return result, nil
 }
 
-func FetchCapsuleGemini(request *Request) (Capsule, error) {
+func FetchCapsule(request *Request) (Capsule, error) {
 	capsule := Capsule{0, "", nil}
 
 	result, err := Do(request)

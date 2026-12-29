@@ -11,7 +11,7 @@ import (
 type Status struct {
 	spinner  spinner.Model
 	status   status
-	mode     mode
+	mode     browserMode
 	url      string
 	resource string
 	err      error
@@ -52,20 +52,20 @@ func (m Status) Update(msg tea.Msg) (Status, tea.Cmd) {
 		m.status = loading
 		m.url = msg.url
 
-	case FileQueryMsg:
+	case LocalFileQueryMsg:
 		m.status = loading
 		m.url = msg.url
 
-	case SaveFileGeminiMsg:
-		m.status = saving
+	case GeminiDownloadFileMsg:
+		m.status = downloading
 		m.url = msg.url
 
-	case GopherFileQueryCmd:
-		m.status = saving
+	case GopherFileQueryMsg:
+		m.status = downloading
 		m.url = msg.url
 
-	case FileSavedMsg:
-		m.status = saved
+	case FileDownloadedMsg:
+		m.status = downloaded
 		m.resource = msg.resource
 
 	case ErrorMsg:
@@ -73,12 +73,12 @@ func (m Status) Update(msg tea.Msg) (Status, tea.Cmd) {
 		m.url = msg.url
 		m.err = msg.err
 
-	case ReadyMsg:
+	case ContentReadyMsg:
 		m.status = ready
 		m.err = nil
 
-	case ModeMsg:
-		m.mode = mode(msg)
+	case BrowserModeMsg:
+		m.mode = browserMode(msg)
 
 	default:
 		m.spinner, cmd = m.spinner.Update(msg)
@@ -97,12 +97,12 @@ func (m Status) View() tea.View {
 
 	}
 
-	if m.status == saving {
-		statusMsg = fmt.Sprintf("Saving %s...", m.url)
+	if m.status == downloading {
+		statusMsg = fmt.Sprintf("Downloading %s...", m.url)
 	}
 
-	if m.status == saved {
-		statusMsg = fmt.Sprintf("Saved %s succesfully", m.resource)
+	if m.status == downloaded {
+		statusMsg = fmt.Sprintf("Downloaded %s succesfully", m.resource)
 	}
 
 	if m.status == errored {
@@ -132,12 +132,12 @@ func (m Status) View() tea.View {
 		mode = "Source"
 	}
 
-	if m.status == saving || m.status == loading {
+	if m.status == downloading || m.status == loading {
 		statusKey := StatusMsgStyle.Render(statusMsg)
 		status = lipgloss.JoinHorizontal(lipgloss.Top, m.spinner.View(), statusKey)
 	}
 
-	if m.status == saved {
+	if m.status == downloaded {
 		statusKey := StatusMsgStyle.Render(statusMsg)
 		status = lipgloss.JoinHorizontal(lipgloss.Top, statusKey)
 	}

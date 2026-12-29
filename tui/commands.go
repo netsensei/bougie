@@ -22,12 +22,12 @@ type GopherDocumentQueryMsg struct {
 	request *gopher.Request
 }
 
-type GopherFileQueryCmd struct {
+type GopherFileQueryMsg struct {
 	url     string
 	request *gopher.Request
 }
 
-type RenderGopherDirectoryMsg struct {
+type GopherRenderDirectoryMsg struct {
 	url  string
 	body []byte
 }
@@ -37,25 +37,25 @@ type GeminiQueryMsg struct {
 	request *gemini.Request
 }
 
-type FileQueryMsg struct {
+type LocalFileQueryMsg struct {
 	url string
 }
 
-type RenderGemTextGeminiMsg struct {
+type GeminiRenderGemTextMsg struct {
 	capsule *gemini.Capsule
 	url     string
 }
 
-type SaveFileGeminiMsg struct {
+type GeminiDownloadFileMsg struct {
 	capsule *gemini.Capsule
 	url     string
 }
 
-type RedirectQueryGeminiMsg struct {
+type GeminiRedirectQueryMsg struct {
 	url string
 }
 
-type AddHistoryMsg struct {
+type PushHistoryMsg struct {
 	url string
 }
 
@@ -65,7 +65,7 @@ type SearchMsg struct {
 
 type CancelSearchMsg struct{}
 
-type ReadyMsg struct {
+type ContentReadyMsg struct {
 	currentUrl string
 	doc        string
 	content    string
@@ -76,7 +76,7 @@ type ReadyMsg struct {
 type ViewSourceMsg struct {
 }
 
-type FileSavedMsg struct {
+type FileDownloadedMsg struct {
 	url      string
 	resource string
 }
@@ -86,24 +86,24 @@ type ErrorMsg struct {
 	err error
 }
 
-type RedrawMsg struct {
+type RerenderMsg struct {
 	content string
 	active  int
 }
 
-type InitFileMsg struct {
+type OpenLocalFileMsg struct {
 	filePath string
 }
 
-type InitMsg struct {
+type OpenURLMsg struct {
 	url string
 }
 
-type ModeMsg mode
+type BrowserModeMsg browserMode
 
-func InitFileCmd(filePath string) tea.Cmd {
+func OpenFileCmd(filePath string) tea.Cmd {
 	return func() tea.Msg {
-		return InitFileMsg{
+		return OpenLocalFileMsg{
 			filePath: filePath,
 		}
 	}
@@ -111,15 +111,15 @@ func InitFileCmd(filePath string) tea.Cmd {
 
 func InitCmd(url string) tea.Cmd {
 	return func() tea.Msg {
-		return InitMsg{
+		return OpenURLMsg{
 			url: url,
 		}
 	}
 }
 
-func SetBrowserModeCmd(mode mode) tea.Cmd {
+func SetBrowserModeCmd(mode browserMode) tea.Cmd {
 	return func() tea.Msg {
-		return ModeMsg(mode)
+		return BrowserModeMsg(mode)
 	}
 }
 
@@ -127,7 +127,7 @@ func ParseFilePathCmd(filePath string) tea.Cmd {
 	return func() tea.Msg {
 		parsed, err := url.Parse(filePath)
 		if err == nil && parsed.Scheme != "" {
-			return InitMsg{
+			return OpenURLMsg{
 				url: filePath,
 			}
 		}
@@ -149,13 +149,13 @@ func ParseFilePathCmd(filePath string) tea.Cmd {
 			u.Path = "/" + filepath.ToSlash(absPath)
 		}
 
-		return InitMsg{
+		return OpenURLMsg{
 			url: u.String(),
 		}
 	}
 }
 
-func StartQueryCmd(url string) tea.Cmd {
+func DispatchQueryCmd(url string) tea.Cmd {
 	return func() tea.Msg {
 		purl, _ := purl.Parse(url)
 
@@ -173,7 +173,7 @@ func StartQueryCmd(url string) tea.Cmd {
 			case gopher.ItemTypeHex:
 				fallthrough
 			case gopher.ItemTypeImage:
-				return GopherFileQueryCmd{
+				return GopherFileQueryMsg{
 					url:     url,
 					request: request,
 				}
@@ -200,7 +200,7 @@ func StartQueryCmd(url string) tea.Cmd {
 			}
 
 		case "file":
-			return FileQueryMsg{
+			return LocalFileQueryMsg{
 				url: url,
 			}
 		}
@@ -212,9 +212,9 @@ func StartQueryCmd(url string) tea.Cmd {
 	}
 }
 
-func FetchCapsuleGeminiCmd(request *gemini.Request, url string) tea.Cmd {
+func GeminiFetchCapsuleCmd(request *gemini.Request, url string) tea.Cmd {
 	return func() tea.Msg {
-		capsule, _ := gemini.FetchCapsuleGemini(request)
+		capsule, _ := gemini.FetchCapsule(request)
 
 		switch capsule.Status {
 		case 1:
@@ -242,12 +242,12 @@ func FetchCapsuleGeminiCmd(request *gemini.Request, url string) tea.Cmd {
 			}
 
 			if typeSubtype[0] == "text" && typeSubtype[1] == "gemini" {
-				return RenderGemTextGeminiMsg{
+				return GeminiRenderGemTextMsg{
 					capsule: &capsule,
 					url:     url,
 				}
 			} else {
-				return SaveFileGeminiMsg{
+				return GeminiDownloadFileMsg{
 					capsule: &capsule,
 					url:     url,
 				}
@@ -278,7 +278,7 @@ func FetchCapsuleGeminiCmd(request *gemini.Request, url string) tea.Cmd {
 				}
 				newUrl := base.ResolveReference(rel).String()
 
-				return RedirectQueryGeminiMsg{
+				return GeminiRedirectQueryMsg{
 					url: newUrl,
 				}
 			}
@@ -309,13 +309,13 @@ func FetchCapsuleGeminiCmd(request *gemini.Request, url string) tea.Cmd {
 	}
 }
 
-func RenderGemTextGeminiCmd(capsule *gemini.Capsule, currentUrl string, width int) tea.Cmd {
+func GeminiRenderGemTextCmd(capsule *gemini.Capsule, currentUrl string, width int) tea.Cmd {
 	return func() tea.Msg {
 		gemtext, _ := gemini.Parse(capsule.Body)
 		links := gemtext.Links(currentUrl)
 		content := renderer.RenderGemText(gemtext, gemtext.FirstLink(), width)
 
-		return ReadyMsg{
+		return ContentReadyMsg{
 			currentUrl: currentUrl,
 			content:    content,
 			doc:        string(capsule.Body),
@@ -325,7 +325,7 @@ func RenderGemTextGeminiCmd(capsule *gemini.Capsule, currentUrl string, width in
 	}
 }
 
-func FetchFileContentCmd(url string) tea.Cmd {
+func LocalFileFetchContentCmd(url string) tea.Cmd {
 	return func() tea.Msg {
 		purl, _ := purl.Parse(url)
 		data, err := os.ReadFile(purl.Path)
@@ -337,7 +337,7 @@ func FetchFileContentCmd(url string) tea.Cmd {
 		}
 
 		content := string(data)
-		return ReadyMsg{
+		return ContentReadyMsg{
 			currentUrl: url,
 			content:    content,
 			doc:        content,
@@ -346,7 +346,7 @@ func FetchFileContentCmd(url string) tea.Cmd {
 	}
 }
 
-func SaveFileGeminiCmd(capsule *gemini.Capsule, url string) tea.Cmd {
+func GeminiDownloadFileCmd(capsule *gemini.Capsule, url string) tea.Cmd {
 	return func() tea.Msg {
 		purl, _ := purl.Parse(url)
 		resource := filepath.Base(purl.Path)
@@ -365,14 +365,14 @@ func SaveFileGeminiCmd(capsule *gemini.Capsule, url string) tea.Cmd {
 			}
 		}
 
-		return FileSavedMsg{
+		return FileDownloadedMsg{
 			url:      url,
 			resource: resource,
 		}
 	}
 }
 
-func FetchRawGopherCmd(request *gopher.Request, currentUrl string) tea.Cmd {
+func GopherFetchRawCmd(request *gopher.Request, currentUrl string) tea.Cmd {
 	return func() tea.Msg {
 		ctx := context.TODO()
 		response, err := request.Do(ctx)
@@ -387,7 +387,7 @@ func FetchRawGopherCmd(request *gopher.Request, currentUrl string) tea.Cmd {
 		switch request.ItemType {
 		case gopher.ItemTypeText:
 			body := string(response.Body)
-			return ReadyMsg{
+			return ContentReadyMsg{
 				currentUrl: currentUrl,
 				content:    body,
 				doc:        string(response.Body),
@@ -395,7 +395,7 @@ func FetchRawGopherCmd(request *gopher.Request, currentUrl string) tea.Cmd {
 			}
 
 		case gopher.ItemTypeSEA, gopher.ItemTypeDirectory:
-			return RenderGopherDirectoryMsg{
+			return GopherRenderDirectoryMsg{
 				url:  currentUrl,
 				body: response.Body,
 			}
@@ -408,13 +408,13 @@ func FetchRawGopherCmd(request *gopher.Request, currentUrl string) tea.Cmd {
 	}
 }
 
-func RenderGopherDirectoryCmd(body []byte, currentUrl string, width int) tea.Cmd {
+func GopherRenderDirectoryCmd(body []byte, currentUrl string, width int) tea.Cmd {
 	return func() tea.Msg {
 		directory, _ := gopher.Parse(body)
 		links := directory.Links()
 		content := renderer.RenderGopherDirectory(directory, directory.FirstLink(), width)
 
-		return ReadyMsg{
+		return ContentReadyMsg{
 			currentUrl: currentUrl,
 			content:    content,
 			doc:        string(body),
@@ -424,7 +424,7 @@ func RenderGopherDirectoryCmd(body []byte, currentUrl string, width int) tea.Cmd
 	}
 }
 
-func SaveFileGopherCmd(request *gopher.Request, url string) tea.Cmd {
+func GopherDownloadFileCmd(request *gopher.Request, url string) tea.Cmd {
 	return func() tea.Msg {
 		resource := filepath.Base(request.Selector)
 
@@ -447,7 +447,7 @@ func SaveFileGopherCmd(request *gopher.Request, url string) tea.Cmd {
 			}
 		}
 
-		return FileSavedMsg{
+		return FileDownloadedMsg{
 			url:      url,
 			resource: resource,
 		}
@@ -466,15 +466,15 @@ func CancelSearchCmd() tea.Cmd {
 	}
 }
 
-func AddHistoryCmd(url string) tea.Cmd {
+func PushHistoryCmd(url string) tea.Cmd {
 	return func() tea.Msg {
-		return AddHistoryMsg{
+		return PushHistoryMsg{
 			url: url,
 		}
 	}
 }
 
-func RedrawCmd(scheme string, currentUrl string, doc string, active int, width int) tea.Cmd {
+func RerenderCmd(scheme string, currentUrl string, doc string, active int, width int) tea.Cmd {
 	return func() tea.Msg {
 		var content string
 
@@ -489,7 +489,7 @@ func RedrawCmd(scheme string, currentUrl string, doc string, active int, width i
 			content = doc
 		}
 
-		return RedrawMsg{
+		return RerenderMsg{
 			content: content,
 			active:  active,
 		}

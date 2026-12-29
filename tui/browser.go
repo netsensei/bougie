@@ -9,10 +9,10 @@ import (
 	"github.com/spf13/viper"
 )
 
-type mode int
+type browserMode int
 
 const (
-	nav mode = iota
+	nav browserMode = iota
 	view
 	search
 	input
@@ -25,8 +25,8 @@ type status int
 const (
 	ready status = iota
 	loading
-	saving
-	saved
+	downloading
+	downloaded
 	errored
 )
 
@@ -37,7 +37,7 @@ type Browser struct {
 	navigation Navigation
 	history    *history.History
 	filePath   string
-	mode       mode
+	mode       browserMode
 	quitting   bool
 	redirects  int
 }
@@ -74,7 +74,7 @@ func (m Browser) Init() tea.Cmd {
 	dest := viper.GetString("general.home")
 
 	if m.filePath != "" {
-		cmds = append(cmds, InitFileCmd(m.filePath))
+		cmds = append(cmds, OpenFileCmd(m.filePath))
 	} else {
 		cmds = append(cmds, InitCmd(dest))
 	}
@@ -95,41 +95,41 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.canvas.SetSize(width, height)
 		m.search.SetSize(width, height)
 
-	case ModeMsg:
-		m.mode = mode(msg)
+	case BrowserModeMsg:
+		m.mode = browserMode(msg)
 
-	case InitMsg:
-		cmds = append(cmds, AddHistoryCmd(msg.url))
-		cmds = append(cmds, StartQueryCmd(msg.url))
+	case OpenURLMsg:
+		cmds = append(cmds, PushHistoryCmd(msg.url))
+		cmds = append(cmds, DispatchQueryCmd(msg.url))
 
-	case InitFileMsg:
+	case OpenLocalFileMsg:
 		cmds = append(cmds, ParseFilePathCmd(msg.filePath))
 
-	case AddHistoryMsg:
-		m.history.Add(msg.url)
+	case PushHistoryMsg:
+		m.history.Push(msg.url)
 
 	case GeminiQueryMsg:
-		cmds = append(cmds, FetchCapsuleGeminiCmd(msg.request, msg.url))
+		cmds = append(cmds, GeminiFetchCapsuleCmd(msg.request, msg.url))
 
-	case FileQueryMsg:
-		cmds = append(cmds, FetchFileContentCmd(msg.url))
+	case LocalFileQueryMsg:
+		cmds = append(cmds, LocalFileFetchContentCmd(msg.url))
 
-	case SaveFileGeminiMsg:
+	case GeminiDownloadFileMsg:
 		cmds = append(cmds, SetBrowserModeCmd(save))
-		cmds = append(cmds, SaveFileGeminiCmd(msg.capsule, msg.url))
+		cmds = append(cmds, GeminiDownloadFileCmd(msg.capsule, msg.url))
 
-	case RedirectQueryGeminiMsg:
-		cmds = append(cmds, StartQueryCmd(msg.url))
+	case GeminiRedirectQueryMsg:
+		cmds = append(cmds, DispatchQueryCmd(msg.url))
 		m.redirects++ // TODO SMELL!
 
 	case GopherDocumentQueryMsg:
-		cmds = append(cmds, FetchRawGopherCmd(msg.request, msg.url))
+		cmds = append(cmds, GopherFetchRawCmd(msg.request, msg.url))
 
-	case GopherFileQueryCmd:
+	case GopherFileQueryMsg:
 		cmds = append(cmds, SetBrowserModeCmd(save))
-		cmds = append(cmds, SaveFileGopherCmd(msg.request, msg.url))
+		cmds = append(cmds, GopherDownloadFileCmd(msg.request, msg.url))
 
-	case FileSavedMsg:
+	case FileDownloadedMsg:
 		cmds = append(cmds, SetBrowserModeCmd(view))
 
 	case ViewSourceMsg:
@@ -163,7 +163,7 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.history.Backward()
 					url := m.history.Current()
 					if url != "" {
-						cmd = StartQueryCmd(url)
+						cmd = DispatchQueryCmd(url)
 					}
 				}
 			}
@@ -173,7 +173,7 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.history.Forward()
 					url := m.history.Current()
 					if url != "" {
-						cmd = StartQueryCmd(url)
+						cmd = DispatchQueryCmd(url)
 					}
 				}
 			}
@@ -181,15 +181,15 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if key.Matches(msg, config.Keymap.Home) {
 				home := viper.GetString("general.home")
 
-				cmds = append(cmds, AddHistoryCmd(home))
-				cmds = append(cmds, StartQueryCmd(home))
+				cmds = append(cmds, PushHistoryCmd(home))
+				cmds = append(cmds, DispatchQueryCmd(home))
 
 				return m, tea.Batch(cmds...)
 			}
 
 			if key.Matches(msg, config.Keymap.Reload) {
 				url := m.history.Current()
-				cmds = append(cmds, StartQueryCmd(url))
+				cmds = append(cmds, DispatchQueryCmd(url))
 
 				return m, tea.Batch(cmds...)
 			}
