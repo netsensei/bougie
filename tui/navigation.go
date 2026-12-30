@@ -48,7 +48,7 @@ func (m Navigation) Update(msg tea.Msg) (Navigation, tea.Cmd) {
 		m.input.SetValue(msg.url)
 
 	case LocalFileQueryMsg:
-		m.input.SetValue(msg.url)
+		m.input.SetValue(msg.path)
 
 	case GopherFileQueryMsg:
 		m.input.SetValue(msg.url)

@@ -2,8 +2,8 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net/url"
 	purl "net/url"
 	"os"
 	"path/filepath"
@@ -38,7 +38,7 @@ type GeminiQueryMsg struct {
 }
 
 type LocalFileQueryMsg struct {
-	url string
+	path string
 }
 
 type GeminiRenderGemTextMsg struct {
@@ -91,31 +91,7 @@ type RerenderMsg struct {
 	active  int
 }
 
-type OpenLocalFileMsg struct {
-	filePath string
-}
-
-type OpenURLMsg struct {
-	url string
-}
-
 type BrowserModeMsg browserMode
-
-func OpenFileCmd(filePath string) tea.Cmd {
-	return func() tea.Msg {
-		return OpenLocalFileMsg{
-			filePath: filePath,
-		}
-	}
-}
-
-func InitCmd(url string) tea.Cmd {
-	return func() tea.Msg {
-		return OpenURLMsg{
-			url: url,
-		}
-	}
-}
 
 func SetBrowserModeCmd(mode browserMode) tea.Cmd {
 	return func() tea.Msg {
@@ -123,45 +99,19 @@ func SetBrowserModeCmd(mode browserMode) tea.Cmd {
 	}
 }
 
-func ParseFilePathCmd(filePath string) tea.Cmd {
+func DispatchQueryCmd(target string) tea.Cmd {
 	return func() tea.Msg {
-		parsed, err := url.Parse(filePath)
-		if err == nil && parsed.Scheme != "" {
-			return OpenURLMsg{
-				url: filePath,
+		url, _ := purl.Parse(target)
+
+		if url.Scheme == "" {
+			return LocalFileQueryMsg{
+				path: target,
 			}
 		}
 
-		absPath, err := filepath.Abs(filePath)
-		if err != nil {
-			return ErrorMsg{
-				url: filePath,
-				err: fmt.Errorf("could not open file: %w", err),
-			}
-		}
-
-		u := url.URL{
-			Scheme: "file",
-			Path:   absPath,
-		}
-
-		if runtime.GOOS == "windows" {
-			u.Path = "/" + filepath.ToSlash(absPath)
-		}
-
-		return OpenURLMsg{
-			url: u.String(),
-		}
-	}
-}
-
-func DispatchQueryCmd(url string) tea.Cmd {
-	return func() tea.Msg {
-		purl, _ := purl.Parse(url)
-
-		switch purl.Scheme {
+		switch url.Scheme {
 		case "gopher":
-			request := gopher.NewRequest(purl.String())
+			request := gopher.NewRequest(url.String())
 
 			switch request.ItemType {
 			case gopher.ItemTypeBinary:
@@ -174,40 +124,35 @@ func DispatchQueryCmd(url string) tea.Cmd {
 				fallthrough
 			case gopher.ItemTypeImage:
 				return GopherFileQueryMsg{
-					url:     url,
+					url:     target,
 					request: request,
 				}
 			}
 
 			if request.ItemType == gopher.ItemTypeSEA {
-				if len(purl.Query()) == 0 {
+				if len(url.Query()) == 0 {
 					return SearchMsg{
-						url: url,
+						url: target,
 					}
 				}
 			}
 
 			return GopherDocumentQueryMsg{
-				url:     url,
+				url:     target,
 				request: request,
 			}
 
 		case "gemini":
-			request, _ := gemini.NewRequest(purl.String())
+			request, _ := gemini.NewRequest(url.String())
 			return GeminiQueryMsg{
-				url:     url,
+				url:     target,
 				request: request,
-			}
-
-		case "file":
-			return LocalFileQueryMsg{
-				url: url,
 			}
 		}
 
 		return ErrorMsg{
-			url: url,
-			err: fmt.Errorf("unrecognized scheme: %v", purl.Scheme),
+			url: target,
+			err: fmt.Errorf("unrecognized scheme: %v", url.Scheme),
 		}
 	}
 }
@@ -325,20 +270,38 @@ func GeminiRenderGemTextCmd(capsule *gemini.Capsule, currentUrl string, width in
 	}
 }
 
-func LocalFileFetchContentCmd(url string) tea.Cmd {
+func LocalFileFetchContentCmd(path string) tea.Cmd {
 	return func() tea.Msg {
-		purl, _ := purl.Parse(url)
-		data, err := os.ReadFile(purl.Path)
+		absPath, err := filepath.Abs(path)
 		if err != nil {
 			return ErrorMsg{
-				url: url,
+				url: path,
+				err: fmt.Errorf("could not create absolute path for file: %w", err),
+			}
+		}
+
+		if runtime.GOOS == "windows" {
+			absPath = "/" + filepath.ToSlash(absPath)
+		}
+
+		if _, err := os.Stat(absPath); errors.Is(err, os.ErrNotExist) {
+			return ErrorMsg{
+				url: path,
+				err: fmt.Errorf("file does not exist: %w", err),
+			}
+		}
+
+		data, err := os.ReadFile(absPath)
+		if err != nil {
+			return ErrorMsg{
+				url: path,
 				err: fmt.Errorf("could not read file: %v", err),
 			}
 		}
 
 		content := string(data)
 		return ContentReadyMsg{
-			currentUrl: url,
+			currentUrl: absPath,
 			content:    content,
 			doc:        content,
 			scheme:     "file",

@@ -71,13 +71,15 @@ func (m Browser) Init() tea.Cmd {
 	cmds = append(cmds, SetBrowserModeCmd(view))
 	cmds = append(cmds, m.status.Init())
 
-	dest := viper.GetString("general.home")
-
+	var target string
 	if m.filePath != "" {
-		cmds = append(cmds, OpenFileCmd(m.filePath))
+		target = m.filePath
 	} else {
-		cmds = append(cmds, InitCmd(dest))
+		target = viper.GetString("general.home")
 	}
+
+	cmds = append(cmds, PushHistoryCmd(target))
+	cmds = append(cmds, DispatchQueryCmd(target))
 
 	return tea.Batch(cmds...)
 }
@@ -98,13 +100,6 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case BrowserModeMsg:
 		m.mode = browserMode(msg)
 
-	case OpenURLMsg:
-		cmds = append(cmds, PushHistoryCmd(msg.url))
-		cmds = append(cmds, DispatchQueryCmd(msg.url))
-
-	case OpenLocalFileMsg:
-		cmds = append(cmds, ParseFilePathCmd(msg.filePath))
-
 	case PushHistoryMsg:
 		m.history.Push(msg.url)
 
@@ -112,7 +107,7 @@ func (m Browser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, GeminiFetchCapsuleCmd(msg.request, msg.url))
 
 	case LocalFileQueryMsg:
-		cmds = append(cmds, LocalFileFetchContentCmd(msg.url))
+		cmds = append(cmds, LocalFileFetchContentCmd(msg.path))
 
 	case GeminiDownloadFileMsg:
 		cmds = append(cmds, SetBrowserModeCmd(save))

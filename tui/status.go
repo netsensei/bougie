@@ -54,7 +54,7 @@ func (m Status) Update(msg tea.Msg) (Status, tea.Cmd) {
 
 	case LocalFileQueryMsg:
 		m.status = loading
-		m.url = msg.url
+		m.url = msg.path
 
 	case GeminiDownloadFileMsg:
 		m.status = downloading
