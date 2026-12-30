@@ -52,6 +52,7 @@ func (c Canvas) Update(msg tea.Msg) (Canvas, tea.Cmd) {
 		c.links = NewLinks(msg.links)
 		c.content = msg.content
 		c.scheme = msg.scheme
+		c.viewport.SetYOffset(0)
 
 		//c.viewport.SetContent(string(msg.content))
 		c.center(msg.content)
