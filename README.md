@@ -57,6 +57,10 @@ go build -o bougie
 # Start with default home page
 ./bougie
 
+# Open a URI without changing the configured home page
+./bougie gemini://geminiprotocol.net/
+./bougie gopher://gopher.floodgap.com/1
+
 # Open a local file
 ./bougie --file path/to/file
 ```
