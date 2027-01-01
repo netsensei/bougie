@@ -23,6 +23,15 @@ func (l Links) ActiveLineNumber() int {
 	return -1
 }
 
+func (l *Links) SetActiveLineNumber(line int) {
+	for i, item := range l.items {
+		if _, ok := item[line]; ok {
+			l.active = i
+			return
+		}
+	}
+}
+
 func (l Links) ActiveURL() string {
 	if len(l.items) == 0 {
 		return ""

@@ -27,11 +27,6 @@ type GopherFileQueryMsg struct {
 	request *gopher.Request
 }
 
-type GopherRenderDirectoryMsg struct {
-	url  string
-	body []byte
-}
-
 type GeminiQueryMsg struct {
 	url     string
 	request *gemini.Request
@@ -41,11 +36,6 @@ type LocalFileQueryMsg struct {
 	path string
 }
 
-type GeminiRenderGemTextMsg struct {
-	capsule *gemini.Capsule
-	url     string
-}
-
 type GeminiDownloadFileMsg struct {
 	capsule *gemini.Capsule
 	url     string
@@ -53,6 +43,13 @@ type GeminiDownloadFileMsg struct {
 
 type GeminiRedirectQueryMsg struct {
 	url string
+}
+
+type RenderMsg struct {
+	scheme     string
+	currentUrl string
+	body       []byte
+	active     int
 }
 
 type PushHistoryMsg struct {
@@ -67,10 +64,11 @@ type CancelSearchMsg struct{}
 
 type ContentReadyMsg struct {
 	currentUrl string
-	doc        string
+	body       []byte
 	content    string
 	scheme     string
 	links      []map[int]string
+	active     int
 }
 
 type ViewSourceMsg struct {
@@ -84,11 +82,6 @@ type FileDownloadedMsg struct {
 type ErrorMsg struct {
 	url string
 	err error
-}
-
-type RerenderMsg struct {
-	content string
-	active  int
 }
 
 type BrowserModeMsg browserMode
@@ -187,9 +180,11 @@ func GeminiFetchCapsuleCmd(request *gemini.Request, url string) tea.Cmd {
 			}
 
 			if typeSubtype[0] == "text" && typeSubtype[1] == "gemini" {
-				return GeminiRenderGemTextMsg{
-					capsule: &capsule,
-					url:     url,
+				return RenderMsg{
+					scheme:     "gemini",
+					currentUrl: url,
+					body:       capsule.Body,
+					active:     0,
 				}
 			} else {
 				return GeminiDownloadFileMsg{
@@ -254,16 +249,16 @@ func GeminiFetchCapsuleCmd(request *gemini.Request, url string) tea.Cmd {
 	}
 }
 
-func GeminiRenderGemTextCmd(capsule *gemini.Capsule, currentUrl string, width int) tea.Cmd {
+func GeminiRenderGemTextCmd(body []byte, currentUrl string, width int) tea.Cmd {
 	return func() tea.Msg {
-		gemtext, _ := gemini.Parse(capsule.Body)
+		gemtext, _ := gemini.Parse(body)
 		links := gemtext.Links(currentUrl)
 		content := renderer.RenderGemText(gemtext, gemtext.FirstLink(), width)
 
 		return ContentReadyMsg{
 			currentUrl: currentUrl,
 			content:    content,
-			doc:        string(capsule.Body),
+			body:       body,
 			links:      links,
 			scheme:     "gemini",
 		}
@@ -291,7 +286,7 @@ func LocalFileFetchContentCmd(path string) tea.Cmd {
 			}
 		}
 
-		data, err := os.ReadFile(absPath)
+		body, err := os.ReadFile(absPath)
 		if err != nil {
 			return ErrorMsg{
 				url: path,
@@ -299,11 +294,10 @@ func LocalFileFetchContentCmd(path string) tea.Cmd {
 			}
 		}
 
-		content := string(data)
 		return ContentReadyMsg{
 			currentUrl: absPath,
-			content:    content,
-			doc:        content,
+			content:    string(body),
+			body:       body,
 			scheme:     "file",
 		}
 	}
@@ -349,24 +343,69 @@ func GopherFetchRawCmd(request *gopher.Request, currentUrl string) tea.Cmd {
 		// Process the response
 		switch request.ItemType {
 		case gopher.ItemTypeText:
-			body := string(response.Body)
 			return ContentReadyMsg{
 				currentUrl: currentUrl,
-				content:    body,
-				doc:        string(response.Body),
+				content:    string(response.Body),
+				body:       response.Body,
 				scheme:     "gopher",
 			}
 
 		case gopher.ItemTypeSEA, gopher.ItemTypeDirectory:
-			return GopherRenderDirectoryMsg{
-				url:  currentUrl,
-				body: response.Body,
+			return RenderMsg{
+				scheme:     "gopher",
+				currentUrl: currentUrl,
+				body:       response.Body,
+				active:     0,
 			}
 		}
 
 		return ErrorMsg{
 			url: currentUrl,
 			err: fmt.Errorf("invalid gopher item type: %v", request.ItemType),
+		}
+	}
+}
+
+func RenderCmd(scheme string, currentUrl string, doc []byte, active int, width int) tea.Cmd {
+	return func() tea.Msg {
+		switch scheme {
+		case "gopher":
+			directory, _ := gopher.Parse([]byte(doc))
+			if active == 0 {
+				active = directory.FirstLink()
+			}
+			content := renderer.RenderGopherDirectory(directory, active, width)
+
+			return ContentReadyMsg{
+				currentUrl: currentUrl,
+				content:    content,
+				body:       doc,
+				active:     active,
+				links:      directory.Links(),
+				scheme:     scheme,
+			}
+
+		case "gemini":
+			gemtext, _ := gemini.Parse([]byte(doc))
+			if active == 0 {
+				active = gemtext.FirstLink()
+			}
+			content := renderer.RenderGemText(gemtext, active, width)
+
+			return ContentReadyMsg{
+				currentUrl: currentUrl,
+				content:    content,
+				body:       doc,
+				active:     active,
+				links:      gemtext.Links(currentUrl),
+				scheme:     scheme,
+			}
+
+		default:
+			return ErrorMsg{
+				url: currentUrl,
+				err: fmt.Errorf("invalid scheme for rendering: %v", scheme),
+			}
 		}
 	}
 }
@@ -380,7 +419,7 @@ func GopherRenderDirectoryCmd(body []byte, currentUrl string, width int) tea.Cmd
 		return ContentReadyMsg{
 			currentUrl: currentUrl,
 			content:    content,
-			doc:        string(body),
+			body:       body,
 			links:      links,
 			scheme:     "gopher",
 		}
@@ -433,28 +472,6 @@ func PushHistoryCmd(url string) tea.Cmd {
 	return func() tea.Msg {
 		return PushHistoryMsg{
 			url: url,
-		}
-	}
-}
-
-func RerenderCmd(scheme string, currentUrl string, doc string, active int, width int) tea.Cmd {
-	return func() tea.Msg {
-		var content string
-
-		switch scheme {
-		case "gemini":
-			gemtext, _ := gemini.Parse([]byte(doc))
-			content = renderer.RenderGemText(gemtext, active, width)
-		case "gopher":
-			directory, _ := gopher.Parse([]byte(doc))
-			content = renderer.RenderGopherDirectory(directory, active, width)
-		default:
-			content = doc
-		}
-
-		return RerenderMsg{
-			content: content,
-			active:  active,
 		}
 	}
 }
